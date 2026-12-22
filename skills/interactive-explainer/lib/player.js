@@ -18,8 +18,9 @@ $('#app').innerHTML = `
   <section class="stage" aria-label="Diagram">
     <div class="board"></div>
     <ul class="metrics">${L.metrics.map(m => `<li data-id="${m.id}"><span>${icon(m.icon)}${esc(m.label)}</span><b>–</b></li>`).join('')}</ul>
-    <div class="controls">${L.steps[0].clip ? '<button class="btn" id="mute"></button>' : ''}<button class="btn" id="replay">${icon('rotate-ccw')}Replay</button><button class="btn" id="pause"></button></div>
+    <div class="controls">${L.steps[0].clip ? '<button class="btn" id="mute"></button>' : ''}${L.steps.some(s => s.picture) ? `<button class="btn" id="picture" hidden>${icon('image')}Picture</button>` : ''}<button class="btn" id="replay">${icon('rotate-ccw')}Replay</button><button class="btn" id="pause"></button></div>
     <button class="begin" id="begin" hidden><i>${icon('play')}</i><b>Play</b><span>${esc(L.minutes)} min, with an AI-generated voice</span></button>
+    <figure class="picture" hidden><img alt=""><figcaption></figcaption><button aria-label="Close the picture">${icon('x')}</button></figure>
     <div class="about" role="status" hidden></div>
     <ul class="legend">${Object.entries(L.flows).map(([id, f]) => `<li data-flow="${id}"><i style="background:${f.color}"></i>${esc(f.label)}</li>`).join('')}<li class="tip">${icon('mouse-pointer-click')}click a block for details</li></ul>
   </section>
@@ -126,9 +127,32 @@ function paint() {
   $('#back').disabled = !step;
   $('#next').disabled = step === N - 1;
   $('#next span').textContent = step === N - 1 ? 'The end' : `Next: ${L.steps[step + 1].nav}`;
-  hideAbout();
+  hideAbout(); cuePicture();
 }
 const sourceList = list => `<ul class="sources">${list.map(s => `<li><code>${esc(s.file)}:${s.line}</code><q>${esc(s.quote)}</q></li>`).join('')}</ul>`;
+// ---- picture of a chapter: opens by itself once the board has been seen, and stays until the reader closes it or moves on ----
+const figure = $('.picture');
+let wait = 0, seen = 0;  // wait: ms until the picture opens, 0 when it has nothing left to do by itself
+function showPicture(on) {
+  wait = 0; figure.hidden = !on;
+  $('#picture')?.setAttribute('aria-pressed', on);
+}
+/** Closed again, with the clock at zero: for a new chapter or a replay. */
+function cuePicture() {
+  const p = L.steps[step].picture;
+  showPicture(false); if ($('#picture')) $('#picture').hidden = !p;
+  if (!p) return;
+  const img = $('img', figure); img.src = p.src; img.alt = p.alt; img.style.background = p.background ? `#${p.background}` : '';
+  $('figcaption', figure).textContent = p.caption;
+  wait = Math.max(1, p.after * 1000); seen = performance.now();
+}
+function pictureTick() {
+  const now = performance.now(), dt = now - seen; seen = now;
+  // Not while the board is paused, before the first click on Play, or over details that someone is reading.
+  if (!wait || board.isPaused() || !$('#begin').hidden || !about.hidden) return;
+  wait -= dt; if (wait <= 0) showPicture(true);
+}
+
 // ---- voice: each chapter speaks as it opens; the next one follows by itself GAP ms after the last word ----
 const VOICE = !!L.steps[0].clip, GAP = 4000;
 const audio = $('#app').appendChild(document.createElement('audio'));
@@ -192,6 +216,7 @@ function links(s) {
 function replay() {
   if (board.isPaused()) board.resume();
   if (VOICE) { audio.pause(); setPlaying(true); audio.pause(); }
+  showPicture(false);
   clearTimeout(swap); pills.forEach(p => p.g.remove()); pills.clear();
   board.setProgress(L.scene.scenes[step].progress); links(L.steps[step - 1]);
   setTimeout(() => go(step), TRAVEL ? 450 : 30);
@@ -236,6 +261,7 @@ $('#next').onclick = () => move(step + 1);
 $('#back').onclick = () => move(step - 1);
 $('#begin').onclick = () => { setPlaying(true); };
 if (VOICE) { $('#mute').onclick = () => setMuted(!audio.muted); setMuted(false); setInterval(tick, 100); }
+if ($('#picture')) { $('#picture').onclick = () => showPicture(figure.hidden); $('button', figure).onclick = () => showPicture(false); setInterval(pictureTick, 100); }
 $('#replay').onclick = replay;
 $('#pause').onclick = toggle;
 $('.steps').onclick = e => { const b = e.target.closest('button'); if (b) move(+b.dataset.i); };
@@ -245,7 +271,7 @@ addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const node = document.activeElement?.closest?.('.iso-element');
   if (node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return showAbout(node.dataset.id); }
-  if (e.key === 'Escape') return hideAbout();
+  if (e.key === 'Escape') return about.hidden ? showPicture(false) : hideAbout();
   if (e.target.matches?.('input')) return;
   if (e.key === 'ArrowRight') move(step + 1); else if (e.key === 'ArrowLeft') move(step - 1);
   else if (e.key === 'r' || e.key === 'R') replay();

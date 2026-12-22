@@ -25,6 +25,13 @@ export function validate(x) {
     if (!/^[\w-]+$/.test(s.id)) bad.push(`${at}: the id may only have letters, digits, - and _`);
     if (!Array.isArray(s.body) || !s.body.length || s.body.some(p => typeof p !== 'string')) bad.push(`${at}: \`body\` must be a list of texts (put quotes around a text with ": " in it)`);
     if (s.callout && (!['key', 'good', 'watch'].includes(s.callout.kind) || !s.callout.text)) bad.push(`${at}: \`callout\` needs a text, and a kind that is key, good or watch`);
+    if (s.picture !== undefined) {
+      const p = s.picture; need(p, ['file', 'caption', 'alt'], `${at}, picture`);
+      if (p?.file && !/\.(png|jpe?g|webp|gif)$/i.test(p.file)) bad.push(`${at}, picture: ${p.file} must be a png, jpg, webp or gif (of a gif, only the first frame is shown)`);
+      if (p?.crop !== undefined && !(Array.isArray(p.crop) && p.crop.length === 4 && p.crop.every(v => Number.isInteger(v) && v >= 0) && p.crop[2] && p.crop[3])) bad.push(`${at}, picture: \`crop\` must be [x, y, width, height] in pixels of the original`);
+      if (p?.after !== undefined && !(Number.isFinite(p.after) && p.after >= 0)) bad.push(`${at}, picture: \`after\` must be a number of seconds`);
+      if (p?.background !== undefined && !/^[0-9a-f]{6}$/i.test(p.background)) bad.push(`${at}, picture: \`background\` must be a hex colour without #, in quotes`);
+    }
     if (!Object.keys(s.nodes).length) bad.push(`${at}: \`nodes\` is empty`);
     for (const [id, v] of Object.entries(s.nodes)) {
       if (!x.nodes[id]) bad.push(`${at}: block "${id}" is not in the top-level \`nodes\``);

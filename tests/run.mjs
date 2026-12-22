@@ -51,6 +51,16 @@ const quick = [
     fs.writeFileSync(path.join(p.dir, 'colours.yaml'), 'primary: "#123456"\nink: "#010203"\n'); p.edit('theme: {primary: "#7a3b5d"}', 'theme: ../colours.yaml'); await good('build', p.file); assert.match(fs.readFileSync(p.html, 'utf8'), /--primary:#123456;--ink:#010203/);
     p.edit('theme: ../colours.yaml', 'theme: {primry: "#123456"}'); await fails(/unknown colour "primry"/, 'build', p.file);
   }),
+  test('refuses a picture that is missing, private, cropped outside itself or without a description', async () => {
+    let p = copy(); p.edit('file: web/shop.png', 'file: web/gone.png'); await fails(/save: no picture web\/gone\.png/, 'build', p.file);
+    p = copy(); fs.writeFileSync(path.join(p.dir, '.gitignore'), 'web/shop.png\n'); await fails(/shop\.png is private/, 'build', p.file);
+    p = copy(); p.edit('crop: [0, 0, 640, 360]', 'crop: [0, 0, 9000, 360]'); await fails(/can't use picture web\/shop\.png with crop/, 'build', p.file);
+    p = copy(); p.edit(', alt: A page with a bar at the top and three products.', ''); await fails(/chapter save, picture: `alt` is missing/, 'build', p.file);
+  }),
+  test('storyline: a picture caption can be edited', async () => {
+    const p = copy(); await good('storyline', p.file); fs.writeFileSync(p.md, fs.readFileSync(p.md, 'utf8').replace("- Caption: The shop's page.", '- Caption: Where people order.')); await good('storyline', p.file, '--apply');
+    assert.equal(YAML.parse(p.read()).steps[1].picture.caption, 'Where people order.');
+  }),
   test('storyline: only edited texts change in the YAML', async () => {
     const p = copy(), before = p.read(); await good('storyline', p.file); await good('storyline', p.file, '--apply'); assert.equal(p.read(), before);
     const md = fs.readFileSync(p.md, 'utf8').replace('## 3. A failed request is tried again', '## 3. It asks: again').replace('- Courier: no answer', '- Courier: silence').replace('Where orders are saved.', 'Orders live here.');
@@ -85,7 +95,7 @@ await test('builds with a voice (test tones)', async () => {
 });
 await Promise.all([
   test('layout at 1520x1000', () => good('shoot', silent.file)), test('layout at 1280x720', () => good('shoot', silent.file, '--size', '1280x720')),
-  test('reader test, silent', async () => assert.match(await good('try', silent.file), /voice is not tested/)),
+  test('reader test, silent', async () => { const out = await good('try', silent.file); assert.match(out, /voice is not tested/); assert.match(out, /ok {3}picture: opens by itself/); }),
 ]);
 await test('reader test, with a voice', async () => assert.match(await good('try', voiced.file), /ok {3}voice: Again starts from chapter 1/));
 if (bad) console.log(`${bad} failed; files are in ${temp}`); else { fs.rmSync(temp, {recursive: true, force: true}); console.log('all passed'); }

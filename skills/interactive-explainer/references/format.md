@@ -34,6 +34,10 @@ steps:                                        # 3 to 12 chapters
       - The shop sends each order to the server, which **saves it first**.
       - "Text with a colon: put it in quotes."
     callout: {kind: key, text: "If the courier is down, no order is lost."}
+    picture:                                  # optional: opens by itself, large, over the board
+      file: docs/shop.png
+      caption: The shop's order page.
+      alt: An order page with a cart and a red Order button.
     metrics: {when: At checkout}
     nodes: {shop: [20, 32], server: [32, 32]}
     links:
@@ -109,6 +113,23 @@ Layouts that fit, with blocks 11 or 12 cells apart:
 ## Labels
 
 `{on: <block>, side: top | bottom | left | right, text, icon, tone}` or `{at: [x, y], ...}`. `tone`: `good`, `warn`, `bad`, `quiet`. `dx` and `dy` move it in pixels. To name a link, put the label beside it: `{at: [32, 25], dx: 100, dy: 20, text: Wi-Fi}` for a link from `[32, 28]` to `[32, 22]`. `side: top` on a block with a tall sprite usually needs `dy: -20`.
+
+## Pictures
+
+A chapter can show one picture from the explained project, such as a diagram from its docs or a screenshot. It opens over the board **by itself**, a few seconds after the chapter starts, and stays until the reader closes it or moves on. A button brings it back.
+
+| Field | |
+|---|---|
+| `file` | png, jpg, webp or gif (first frame only), relative to the explained project |
+| `caption` | required: one line that says what to see in it, and where it comes from if others made it |
+| `alt` | required: a description for people who can't see it |
+| `crop` | `[x, y, width, height]` in pixels of the original |
+| `after` | seconds until it opens, counted from the start of the chapter. Default 5 |
+| `background` | hex without #, in quotes: fills the space beside a picture with another shape |
+
+- The room is about 820 x 390 pixels on a small laptop. Crop to the part that the text is about, and check in the screenshots that its smallest words are readable. Tall pictures get small.
+- `shoot.mjs` saves it as `step-<nr>-picture.png`, next to the board of that chapter.
+- Pictures that others made may only be used if their licence allows it.
 
 ## Figures
 

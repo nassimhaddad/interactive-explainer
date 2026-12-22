@@ -52,7 +52,7 @@ function icon(id) {
   if (!fs.existsSync(f)) return fail(`no Lucide icon "${id}"`);
   icons[id] = fs.readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/, '').replace(/\n\s*/g, ' ').replace(/class="[^"]*"/, 'class="icon"').trim();
 }
-['rotate-ccw', 'volume-2', 'volume-x', 'pause', 'play', 'arrow-left', 'arrow-right', 'clock', 'git-commit-horizontal', 'keyboard', 'sparkles', 'lightbulb', 'triangle-alert', 'x', 'file-code', 'mouse-pointer-click'].forEach(icon);
+['rotate-ccw', 'volume-2', 'volume-x', 'pause', 'play', 'arrow-left', 'arrow-right', 'clock', 'git-commit-horizontal', 'keyboard', 'sparkles', 'lightbulb', 'triangle-alert', 'x', 'file-code', 'mouse-pointer-click', 'image'].forEach(icon);
 explainer.metrics.forEach(m => icon(m.icon));
 for (const [id, f] of Object.entries(explainer.flows)) { const c = colour(T, f.color); if (!c) fail(`flow ${id}: unknown colour ${f.color}`); f.color = c; }
 for (const s of explainer.steps) for (const l of s.labels ?? []) icon(l.icon);
@@ -79,6 +79,18 @@ function picture({file, background, margin = 0}) {
   if (!fs.existsSync(out)) execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', f, '-vf', filter, '-c:v', 'libwebp', '-quality', '90', '-frames:v', '1', out]);
   return `data:image/webp;base64,${fs.readFileSync(out).toString('base64')}`;
 }
+/** The picture of a chapter: large, over the board. Drawn smaller when it is bigger than any screen shows it. */
+function chapterPicture(where, {file, crop, caption, alt, background, after = 5}) {
+  const f = path.join(sourceDir, file);
+  if (!fs.existsSync(f)) { fail(`${where}: no picture ${file} in the project`); return; }
+  if (isPrivate(sourceDir, file)) { fail(`${where}: ${file} is private (ignored by git, or a .env file); don't show it`); return; }
+  const key = createHash('sha256').update(fs.readFileSync(f)).update(`chapter|${crop}`).digest('hex').slice(0, 12), out = path.join(cache, `picture-${key}.webp`);
+  const filter = [crop && `crop=${crop[2]}:${crop[3]}:${crop[0]}:${crop[1]}:exact=1`, 'scale=min(iw\\,1800):min(ih\\,1400):force_original_aspect_ratio=decrease'].filter(Boolean).join(',');
+  if (!fs.existsSync(out)) try { execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', f, '-vf', filter, '-c:v', 'libwebp', '-quality', '88', '-frames:v', '1', out], {stdio: ['ignore', 'ignore', 'pipe']}); }
+    catch (e) { fail(`${where}: can't use picture ${file}${crop ? ` with crop [${crop.join(', ')}]` : ''}: ${String(e.stderr).trim().split('\n')[0]}`); return; }
+  return {src: `data:image/webp;base64,${fs.readFileSync(out).toString('base64')}`, caption, alt, background, after};
+}
+for (const s of explainer.steps) if (s.picture) s.picture = chapterPicture(s.id, s.picture);
 const assets = {};
 for (const [id, n] of Object.entries(explainer.nodes)) {
   n.light = isDark(n.color);

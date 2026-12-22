@@ -55,6 +55,7 @@ const jobs = [
     ok('pause stops a transition', JSON.parse(await state(page)).view.join() === JSON.parse(a).view.join());
     ok('the button says Play', (await text(page, '#pause')).includes('Play'));
     await page.keyboard.press('Space'); await settled(page, 1); ok('Play finishes the chapter', true);
+    if (n[1].picture) await page.evaluate(() => { const b = document.querySelector('#picture'); if (document.querySelector('.picture').hidden) b.click(); b.click(); });  // out of the way
     const id = Object.keys(n[1].nodes)[0], b = await (await page.$(`.iso-element[data-id="${id}"] image`)).boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height * 0.6); await until(page, 'a click on a block shows its details', () => !document.querySelector('.about').hidden);
     await page.keyboard.press('Escape'); await until(page, 'Escape closes them', () => document.querySelector('.about').hidden);
@@ -65,6 +66,17 @@ const jobs = [
     ok('reduced motion: every chapter shows only its own blocks', !from.length, `not chapter ${from.join(', ')}`); }, {reduced: true}),
   () => run('phone', async page => { ok('phone width: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await page.screenshot({path: path.join(P.review, 'phone.png'), fullPage: true}); }, {at: Math.min(4, N - 1), size: [400, 850]}),
 ];
+const pic = n.findIndex(s => s.picture), closed = () => document.querySelector('.picture').hidden;
+if (pic >= 0) jobs.push(() => run('picture', async page => {
+  if (await page.$eval('#begin', b => !b.hidden)) { await wait(n[pic].picture.after * 1000 + 500); ok('picture: waits for the first Play', await page.evaluate(closed)); await page.click('#begin'); }
+  await until(page, 'picture: opens by itself', () => { const f = document.querySelector('.picture'); return !f.hidden && f.querySelector('img').naturalWidth > 0; }, null, n[pic].picture.after * 1000 + 5000);
+  await page.keyboard.press('Escape'); await until(page, 'picture: Escape closes it', closed);
+  await wait(1500); ok('picture: stays closed', await page.evaluate(closed));
+  await page.click('#picture'); await until(page, 'picture: its button brings it back', () => !document.querySelector('.picture').hidden);
+  const to = pic < N - 1 ? pic + 1 : pic - 1; await page.click(`.steps [data-i="${to}"]`); await wait(300); ok('picture: gone in another chapter', await page.evaluate(closed));
+  ok('picture: the button is there only when there is one', await page.$eval('#picture', b => b.hidden) === !n[to].picture);
+  await page.click(`.steps [data-i="${pic}"]`); await until(page, 'picture: opens again on return', () => !document.querySelector('.picture').hidden, null, n[pic].picture.after * 1000 + 5000);
+}, {at: pic}));
 if (spokenAll) jobs.push(  // in real time, on the shortest chapter
   () => run('voice timing', async page => {
     ok('voice: waits for a click, then offers Play', await page.$eval('#begin', b => !b.hidden) && (await text(page, '#pause')).includes('Play') && await sound(page, a => a.paused));

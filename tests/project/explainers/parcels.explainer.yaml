@@ -67,6 +67,7 @@ steps:
       - "One rule comes first: the server **saves the order** before it does anything else."
       - Then it asks the courier for a pickup.
     callout: {kind: key, text: "A courier that is down doesn't lose an order."}
+    picture: {file: web/shop.png, crop: [0, 0, 640, 360], after: 2, caption: The shop's page., alt: A page with a bar at the top and three products.}
     metrics: {when: On every order, state: {value: reachable, tone: good}}
     nodes: {shop: {at: [20, 32], dim: true}, server: [32, 32], db: [32, 20], courier: [44, 32]}
     links:

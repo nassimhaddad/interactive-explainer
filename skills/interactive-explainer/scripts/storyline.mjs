@@ -14,7 +14,7 @@ const args = process.argv.slice(2), P = open(args[0], 'storyline.mjs <name>.expl
 process.on('uncaughtException', e => stop(e.message));
 const yamlFile = P.file, mdFile = P.storyline, source = P.text, doc = YAML.parseDocument(source), L = doc.toJS();
 const CALLOUT = {key: 'Why it matters', good: 'Good to know', watch: 'Keep in mind'};  // same words as in player.js
-const LABELS = '**Labels on the board**', FIGURES = '**Figures, top left**', BLOCK = 'On the block: ', END = '# Sources';
+const LABELS = '**Labels on the board**', FIGURES = '**Figures, top left**', BLOCK = 'On the block: ', END = '# Sources', PICTURE = '**Picture**';
 const metricText = v => String(v?.value ?? v);
 
 function write(x) {
@@ -22,6 +22,7 @@ function write(x) {
   x.steps.forEach((s, i) => {
     out.push('---', `## ${i + 1}. ${s.title}`, `*${s.tag} · ${s.nav}*`, ...s.body);
     if (s.callout) out.push(`> **${CALLOUT[s.callout.kind]}:** ${s.callout.text}`);
+    if (s.picture) out.push(PICTURE, `- Caption: ${s.picture.caption}\n- For people who can't see it: ${s.picture.alt}`);
     if (s.labels?.length) out.push(LABELS, s.labels.map(l => `- ${l.on ? x.nodes[l.on].name : 'On the arrow'}: ${l.text}`).join('\n'));
     if (Object.keys(s.metrics ?? {}).length) out.push(FIGURES, Object.entries(s.metrics).map(([k, v]) => `- ${x.metrics.find(m => m.id === k).label}: ${metricText(v)}`).join('\n'));
   });
@@ -53,7 +54,8 @@ function edits(md) {
     if (!meta) bad(`${where}: the line "*${s.tag} · ${s.nav}*" is missing`);
     put([...at, 'title'], title[2].trim(), s.title); put([...at, 'tag'], meta[1], s.tag); put([...at, 'nav'], meta[2], s.nav);
     const rest = c.slice(2), list = m => { const k = rest.indexOf(m); return k < 0 ? undefined : rest.splice(k, 2)[1]; };
-    const labels = list(LABELS), figures = list(FIGURES);
+    const labels = list(LABELS), figures = list(FIGURES), picture = list(PICTURE);
+    items(picture, s.picture ? 2 : 0, `${where}, picture`).forEach((t, k) => put([...at, 'picture', ['caption', 'alt'][k]], t, s.picture[['caption', 'alt'][k]]));
     items(labels, s.labels?.length ?? 0, `${where}, labels`).forEach((t, k) => put([...at, 'labels', k, 'text'], t, s.labels[k].text));
     const keys = Object.keys(s.metrics ?? {});
     items(figures, keys.length, `${where}, figures`).forEach((t, k) => put([...at, 'metrics', keys[k], ...(s.metrics[keys[k]]?.value !== undefined ? ['value'] : [])], t, metricText(s.metrics[keys[k]])));

@@ -41,6 +41,7 @@ For a narrower focus, start with just enough context to place it, then spend the
 - Keep a block in the same place as long as the board stays the same kind of picture. When the layout has to change, the most important block should move least.
 - Three to five blocks in a chapter. Show only what the chapter is about; use `dim` for a block that is there but not involved.
 - An arrow is a claim: something really goes from here to there, in that direction. A dot moving back is a claim too.
+- A picture from the project (see format.md) shows what the board can't: the real screen, or the project's own diagram. The board comes first and must make sense without it. Use one only where it explains something.
 - Colours other than the theme's mean something: green is good, amber is caution, red is bad. Don't use them as decoration.
 
 ## Accuracy
