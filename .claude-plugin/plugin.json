@@ -1,6 +1,6 @@
 {
   "name": "interactive-explainer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Turn a code repository into an interactive, optionally narrated HTML explainer, checked against its source.",
   "author": {"name": "Nassim Haddad", "url": "https://github.com/nassimhaddad"},
   "repository": "https://github.com/nassimhaddad/interactive-explainer",

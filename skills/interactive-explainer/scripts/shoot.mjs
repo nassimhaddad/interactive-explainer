@@ -18,6 +18,7 @@ async function open(hash, i) {
   const browser = await launch(), page = await browser.newPage();
   page.on('pageerror', e => problems.add(`page error: ${e.message.split('\n')[0]}`)); page.on('console', m => m.type() === 'error' && problems.add(m.text()));
   page.on('request', r => /^https?:/.test(r.url()) && problems.add(`asks the network for ${r.url()}`));
+  await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'no-preference'}]);
   await page.setViewport({width, height}); await page.goto(url + hash); await arrive(page, i);
   return {browser, page};
 }

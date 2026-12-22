@@ -21,7 +21,7 @@ async function run(name, work, {at = 0, reduced, size = [1520, 1000]} = {}) {
   try {
     const page = await browser.newPage();
     page.on('pageerror', e => ok('no page error', false, e.message.split('\n')[0]));
-    if (reduced) await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'reduce'}]);
+    await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference'}]);  // whatever this computer is set to
     await page.setViewport({width: size[0], height: size[1]}); await page.goto(`${url}#step-${at + 1}`); await settled(page, at);
     await work(page);
   } catch (e) { ok(`${name}: ran to the end`, false, e.message.split('\n')[0]); } finally { await browser.close(); }
@@ -60,7 +60,9 @@ const jobs = [
     await page.keyboard.press('Escape'); await until(page, 'Escape closes them', () => document.querySelector('.about').hidden);
     await page.$eval(`.iso-element[data-id="${id}"]`, e => e.focus()); await page.keyboard.press('Enter'); await until(page, 'Enter opens them from the keyboard', () => !document.querySelector('.about').hidden);
   }),
-  () => run('reduced motion', async page => { await page.keyboard.press('ArrowRight'); await until(page, 'reduced motion: the chapter is there at once', k => document.querySelectorAll('.pill.in').length === k, (n[1].labels ?? []).length, 1500); }, {reduced: true}),
+  () => run('reduced motion', async page => { await page.keyboard.press('ArrowRight'); await until(page, 'reduced motion: the chapter is there at once', k => document.querySelectorAll('.pill.in').length === k, (n[1].labels ?? []).length, 1500);
+    const from = []; for (const i of [...n.keys()].slice(1).concat(0)) { await page.click(`.steps [data-i="${i}"]`); await settled(page, i, 6000).catch(() => from.push(i + 1)); }
+    ok('reduced motion: every chapter shows only its own blocks', !from.length, `not chapter ${from.join(', ')}`); }, {reduced: true}),
   () => run('phone', async page => { ok('phone width: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await page.screenshot({path: path.join(P.review, 'phone.png'), fullPage: true}); }, {at: Math.min(4, N - 1), size: [400, 850]}),
 ];
 if (spokenAll) jobs.push(  // in real time, on the shortest chapter
