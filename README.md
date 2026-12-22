@@ -19,7 +19,7 @@ claude plugin marketplace add nassimhaddad/interactive-explainer
 claude plugin install interactive-explainer@interactive-explainer
 ```
 
-The first run installs npm packages (about 200 MB) and, if you have no Chrome, a headless one for the checks. Tested on Linux only, not on macOS or Windows.
+The first run installs npm packages (about 200 MB) and, if you have no Chrome, a headless one for the checks. Tested on Linux; the automatic tests also run on macOS. Not tested on Windows.
 
 ## Use
 
