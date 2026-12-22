@@ -26,6 +26,7 @@ export const data = html => JSON.parse(fs.readFileSync(html, 'utf8').match(/wind
 /** Resolves when chapter i (from 0) shows exactly its blocks, links and labels, and nothing moves any more. */
 export async function settled(page, i, timeout = 20000) {
   await page.waitForFunction(i => {
+    if (window.EXPLAINER.animated) return document.querySelector('#count')?.textContent.startsWith(`${i + 1} of `) && document.querySelector('.board canvas').dataset.scene === window.EXPLAINER.steps[i].scene.name && document.querySelector('.board canvas').dataset.time !== undefined;
     const s = window.EXPLAINER.steps[i], same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
     const shown = sel => [...document.querySelectorAll(sel)].filter(e => e.style.visibility !== 'hidden').map(e => e.dataset.id);
     const links = Object.keys(s.links ?? {}).flatMap(k => [k, `${k}-back`]);

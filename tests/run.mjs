@@ -28,6 +28,15 @@ const tool = (name, ...args) => new Promise(done => {
 });
 const good = async (...a) => { const r = await tool(...a); assert.equal(r.code, 0, `${a[0]} failed:\n${r.out}`); return r.out; };
 const fails = async (pattern, ...a) => { const r = await tool(...a); assert.notEqual(r.code, 0, `${a[0]} should have failed`); assert.match(r.out, pattern); };
+/** The same project with an animation in every chapter instead of the board. */
+function animate(p) {
+  const x = YAML.parse(p.read()); x.animations = 'dots.scenes.js'; for (const k of ['nodes', 'flows', 'metrics']) delete x[k];
+  for (const s of x.steps) { for (const k of ['nodes', 'links', 'labels', 'metrics']) delete s[k]; s.scene = {name: 'dot', alt: 'A dot grows.', still: 2}; }
+  fs.writeFileSync(p.file, YAML.stringify(x, {lineWidth: 0, collectionStyle: 'any'}).replace(/scene:\n\s+name: dot\n\s+alt: A dot grows\.\n\s+still: 2/g, 'scene: {name: dot, alt: A dot grows., still: 2}'));
+  fs.writeFileSync(path.join(p.dir, 'explainers/dots.scenes.js'), `export const scenes = {dot(s) { let r = 0; const big = s.toggle('Big', false), x = s.slider('Place', {min: 0, max: 800, value: 400}); s.choice('Colour', [['a', 'A'], ['b', 'B']], 'a'); s.button('Again', () => { r = 0; });
+    return {step(dt, t) { r += dt * (big.value ? 9 : 3); if (t > 1) x.set(300); }, draw(c) { c.beginPath(); c.arc(x.value, 200, r, 0, 7); c.fill(); s.label('a dot', x.value, 60, {color: '#000'}); }}; }};`);
+  return p;
+}
 let bad = 0;
 async function test(name, work) { try { await work(); console.log(`ok   ${name}`); } catch (e) { bad++; console.log(`FAIL ${name}\n${String(e.message).replace(/^/gm, '     ')}`); } }
 
@@ -57,6 +66,16 @@ const quick = [
     p = copy(); p.edit('crop: [0, 0, 640, 360]', 'crop: [0, 0, 9000, 360]'); await fails(/can't use picture web\/shop\.png with crop/, 'build', p.file);
     p = copy(); p.edit(', alt: A page with a bar at the top and three products.', ''); await fails(/chapter save, picture: `alt` is missing/, 'build', p.file);
   }),
+  test('animations: says what is wrong', async () => {
+    let p = animate(copy()); p.edit('name: dot', 'name: dog'); await fails(/no scene "dog" in dots\.scenes\.js/, 'build', p.file);
+    p = animate(copy()); p.edit(', alt: A dot grows.', ''); await fails(/scene: `alt` is missing/, 'build', p.file);
+    p = animate(copy()); p.edit('animations: dots.scenes.js', 'animations: gone.js'); await fails(/no animations file gone\.js/, 'build', p.file);
+  }),
+  test('animations: the description can be edited in the storyline', async () => {
+    const p = animate(copy()); await good('storyline', p.file); fs.writeFileSync(p.md, fs.readFileSync(p.md, 'utf8').replace('A dot grows.', 'A dot gets bigger.')); await good('storyline', p.file, '--apply');
+    assert.equal(YAML.parse(p.read()).steps.filter(s => s.scene.alt === 'A dot gets bigger.').length, 1);
+  }),
+  test('a picture that fails keeps failing', async () => { const p = copy(); p.edit('crop: [0, 0, 640, 360]', 'crop: [0, 0, 9001, 360]'); for (let i = 0; i < 2; i++) await fails(/can't use picture/, 'build', p.file); }),
   test('storyline: a picture caption can be edited', async () => {
     const p = copy(); await good('storyline', p.file); fs.writeFileSync(p.md, fs.readFileSync(p.md, 'utf8').replace("- Caption: The shop's page.", '- Caption: Where people order.')); await good('storyline', p.file, '--apply');
     assert.equal(YAML.parse(p.read()).steps[1].picture.caption, 'Where people order.');
@@ -81,7 +100,7 @@ const quick = [
 const VOICE = 'version: test\nvoice: {model: none, name: none, instructions: none}';
 await Promise.all(quick);
 
-const silent = copy(), voiced = copy();
+const silent = copy(), voiced = copy(), animated = animate(copy());
 await test('builds without a voice', async () => {
   silent.edit('version: test', VOICE); assert.match(await good('build', silent.file), /no voice/);
   const x = data(silent.html), html = fs.readFileSync(silent.html, 'utf8'); assert(x.steps.every(s => !s.clip)); assert(!('voice' in x) && !('source' in x) && !html.includes(temp)); assert.match(html, /Copyright \(c\) 2026 Sebastian Wessel/);
@@ -95,6 +114,7 @@ await test('builds with a voice (test tones)', async () => {
 });
 await Promise.all([
   test('layout at 1520x1000', () => good('shoot', silent.file)), test('layout at 1280x720', () => good('shoot', silent.file, '--size', '1280x720')),
+  test('animations: layout and reader test', async () => { await good('build', animated.file); await good('shoot', animated.file); await good('shoot', animated.file, '--size', '400x850', '--at', '1'); const out = await good('try', animated.file); assert.match(out, /ok {3}every button and slider works/); assert.match(out, /ok {3}Pause stops it/); }),
   test('reader test, silent', async () => { const out = await good('try', silent.file); assert.match(out, /voice is not tested/); assert.match(out, /ok {3}picture: opens by itself/); }),
 ]);
 await test('reader test, with a voice', async () => assert.match(await good('try', voiced.file), /ok {3}voice: Again starts from chapter 1/));

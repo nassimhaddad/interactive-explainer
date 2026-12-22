@@ -7,7 +7,7 @@ allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/setup.mjs *) Bash(node ${CL
 
 # Interactive explainer
 
-Make one self-contained HTML file that explains how a project is built: an isometric board that changes with each chapter, a short text next to it, and optionally a voice.
+Make one self-contained HTML file that explains how a project is built: an isometric board that changes with each chapter, a short text next to it, and optionally a voice. For a subject that blocks and arrows don't suit, such as a physical process, each chapter can have its own animation instead: see "Animations instead of the board" in format.md.
 
 The user's instructions: $ARGUMENTS
 

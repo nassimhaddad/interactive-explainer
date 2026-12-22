@@ -1,5 +1,7 @@
 // The explainer player: text panel, metrics, stepper and labels around an isostate board.
 import {mountScene} from '@sebastianwessel/isostate/runtime';
+import {scenes} from 'explainer:scenes';  // the project's own animations, or nothing: see build.mjs
+import {mountStage} from './stage.js';
 
 const L = window.EXPLAINER, NS = 'http://www.w3.org/2000/svg', N = L.steps.length;
 const TRAVEL = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100;
@@ -22,7 +24,7 @@ $('#app').innerHTML = `
     <button class="begin" id="begin" hidden><i>${icon('play')}</i><b>Play</b><span>${esc(L.minutes)} min, with an AI-generated voice</span></button>
     <figure class="picture" hidden><img alt=""><figcaption></figcaption><button aria-label="Close the picture">${icon('x')}</button></figure>
     <div class="about" role="status" hidden></div>
-    <ul class="legend">${Object.entries(L.flows).map(([id, f]) => `<li data-flow="${id}"><i style="background:${f.color}"></i>${esc(f.label)}</li>`).join('')}<li class="tip">${icon('mouse-pointer-click')}click a block for details</li></ul>
+    <ul class="legend">${Object.entries(L.flows).map(([id, f]) => `<li data-flow="${id}"><i style="background:${f.color}"></i>${esc(f.label)}</li>`).join('')}${L.animated ? '' : `<li class="tip">${icon('mouse-pointer-click')}click a block for details</li>`}</ul>
   </section>
   <nav class="steps card" aria-label="Chapters"><p><b>Chapters</b><span id="count"></span></p>
     <ol>${L.steps.map((s, i) => `<li><button data-i="${i}"><i>${i + 1}</i><span>${esc(s.nav)}</span></button></li>`).join('')}</ol></nav>
@@ -32,7 +34,11 @@ $('#app').innerHTML = `
     <p class="keys">${icon('keyboard')}<kbd>←</kbd><kbd>→</kbd> chapter · <kbd>R</kbd> replay · <kbd>Space</kbd> pause</p></section></aside>`;
 
 // ---- board ----
-const mounted = mountScene($('.board'), L.scene, {interactive: true, label: L.subtitle, controller: {transitionDuration: TRAVEL}});
+/** Animated chapters have no blocks, links or labels: the code for those then works on an empty drawing that is never shown. */
+const emptyDrawing = () => { const s = document.createElementNS(NS, 'svg'); s.innerHTML = '<g class="iso-floor-grid"></g>'; return s; };
+const mounted = L.animated
+  ? {controller: mountStage($('.board'), scenes, L.steps, {reduced: !TRAVEL, held: () => !$('#begin').hidden}), svg: emptyDrawing(), on() {}}
+  : mountScene($('.board'), L.scene, {interactive: true, label: L.subtitle, controller: {transitionDuration: TRAVEL}});
 const board = mounted.controller, svg = mounted.svg;
 const add = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); parent?.append(n); return n; };
 const nodeEl = id => svg.querySelector(`.iso-element[data-id="${id}"]`);
@@ -207,6 +213,7 @@ function go(i, {instant = false} = {}) {
   // Labels of the old step leave first; the new ones arrive when their blocks are in place.
   if (from !== i) for (const [k, p] of pills) if (!(s.labels ?? []).some(l => l.text === p.l.text && String(l.on ?? l.at) === String(p.l.on ?? p.l.at))) { pills.delete(k); p.g.classList.remove('in'); setTimeout(() => p.g.remove(), 250); }
   if (instant || !TRAVEL) board.setProgress(L.scene.scenes[i + 1].progress); else board.setSceneIndex(i + 1);
+  pauseButton();  // an animation with reduced motion starts as a still
   dim(); links(s); swap = setTimeout(() => showPills(s), instant || !TRAVEL ? 60 : TRAVEL * 0.8);
 }
 /** Arrows that the step doesn't have fade out at once, before the blocks they touch start to move. */

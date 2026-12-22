@@ -10,7 +10,7 @@ import {open, show, stop} from '../lib/project.mjs';
 const P = open(process.argv[2], 'try.mjs <name>.explainer.yaml');
 if (!fs.existsSync(P.html)) stop(`no ${show(P.html)} yet: run build.mjs first`);
 fs.mkdirSync(P.review, {recursive: true});
-const url = pathToFileURL(P.html).href, n = data(P.html).steps, N = n.length;
+const url = pathToFileURL(P.html).href, {steps: n, animated} = data(P.html), N = n.length;
 const spokenAll = n.every(s => s.clip?.src), short = spokenAll && n.slice(0, -1).reduce((m, s, i) => (s.clip.seconds < n[m].clip.seconds ? i : m), 0);
 let bad = 0;
 const ok = (what, pass, got = '') => { if (!pass) bad++; console.log(`${pass ? 'ok  ' : 'FAIL'} ${what}${pass ? '' : ` (${got})`}`); };
@@ -29,7 +29,7 @@ async function run(name, work, {at = 0, reduced, size = [1520, 1000]} = {}) {
 /** What the reader sees: chapter, visible blocks and links, labels, camera. */
 const state = page => page.evaluate(() => JSON.stringify({step: document.querySelector('#count').textContent,
   shown: [...document.querySelectorAll('.iso-element,.iso-connector')].filter(e => e.style.visibility !== 'hidden').map(e => e.dataset.id + (e.getAttribute('transform') ?? '')).sort(),
-  pills: [...document.querySelectorAll('.pill.in')].map(p => p.textContent.trim() + p.getAttribute('transform')).sort(), view: document.querySelector('.iso-scene').getAttribute('viewBox').split(' ').map(v => Math.round(v))}));
+  pills: [...document.querySelectorAll('.pill.in')].map(p => p.textContent.trim() + p.getAttribute('transform')).sort(), scene: document.querySelector('.board canvas')?.dataset.scene, tools: [...document.querySelectorAll('.tools :is(button, label > span)')].map(b => b.textContent), view: (document.querySelector('.iso-scene')?.getAttribute('viewBox') ?? '').split(' ').map(v => Math.round(v))}));
 const text = (page, sel) => page.$eval(sel, e => e.textContent), sound = (page, f) => page.$eval('audio', f);
 const now = page => page.$eval('.steps .now i', e => +e.textContent), isNow = i => document.querySelector('.steps .now i').textContent === String(i);
 const nearEnd = page => page.waitForFunction(() => { const a = document.querySelector('audio'); if (!(a.duration > 0)) return false; a.currentTime = Math.max(0, a.duration - 0.4); return true; }, {timeout: 15000});
@@ -50,7 +50,22 @@ const jobs = [
     for (let i = 1; i < N; i++) for (const k of [i, 0]) { await page.click(`.steps [data-i="${k}"]`); await settled(page, k, 6000).catch(() => from.push(`${i + 1}: chapter ${k + 1} is incomplete`)); }
     ok('jumps between chapter 1 and every other one are complete', !from.length, from.join(', '));
   }),
-  () => run('pause and details', async page => {
+  animated ? () => run('animation', async page => {
+    const time = () => page.evaluate(() => document.querySelector('.board').stage.time());
+    if (await page.$eval('#begin', b => !b.hidden)) { const a = await time(); await wait(500); ok('animation: waits for the first Play', a === await time()); await page.click('#begin'); }
+    await wait(400); const a = await time(); await wait(400); ok('the animation runs', await time() > a);
+    await page.click('#pause'); const b = await time(); await wait(500); ok('Pause stops it', b === await time()); ok('the button says Play', (await text(page, '#pause')).includes('Play'));
+    await page.keyboard.press('Space'); await wait(400); ok('Space goes on from there', await time() > b);
+    await page.keyboard.press('r'); await wait(900); ok('R starts it again', await time() < b + 0.8 && await time() > 0, await time());
+    const broken = []; page.on('pageerror', e => broken.push(e.message));
+    for (let i = 0; i < N; i++) {  // every button and slider of every chapter, in both directions
+      await page.click(`.steps [data-i="${i}"]`); await settled(page, i);
+      if (n[i].picture) await page.evaluate(() => { const b = document.querySelector('#picture'); if (document.querySelector('.picture').hidden) b.click(); b.click(); });
+      for (let round = 0; round < 2; round++) for (const b of await page.$$('.tools button')) { await b.click(); await wait(60); }
+      await page.$$eval('.tools input', l => l.forEach(e => { for (const v of [e.max, e.min]) { e.value = v; e.dispatchEvent(new Event('input')); } })); await wait(150);
+    }
+    ok('every button and slider works', !broken.length, broken[0]);
+  }) : () => run('pause and details', async page => {
     await page.click('#next'); await wait(350); await page.click('#pause'); const a = await state(page); await wait(700);
     ok('pause stops a transition', JSON.parse(await state(page)).view.join() === JSON.parse(a).view.join());
     ok('the button says Play', (await text(page, '#pause')).includes('Play'));
@@ -61,7 +76,7 @@ const jobs = [
     await page.keyboard.press('Escape'); await until(page, 'Escape closes them', () => document.querySelector('.about').hidden);
     await page.$eval(`.iso-element[data-id="${id}"]`, e => e.focus()); await page.keyboard.press('Enter'); await until(page, 'Enter opens them from the keyboard', () => !document.querySelector('.about').hidden);
   }),
-  () => run('reduced motion', async page => { await page.keyboard.press('ArrowRight'); await until(page, 'reduced motion: the chapter is there at once', k => document.querySelectorAll('.pill.in').length === k, (n[1].labels ?? []).length, 1500);
+  () => run('reduced motion', async page => { await page.keyboard.press('ArrowRight'); await until(page, 'reduced motion: the chapter is there at once', k => document.querySelectorAll('.pill.in').length === k && (!window.EXPLAINER.animated || document.querySelector('.board').stage.time() > 0), (n[1].labels ?? []).length, 1500);
     const from = []; for (const i of [...n.keys()].slice(1).concat(0)) { await page.click(`.steps [data-i="${i}"]`); await settled(page, i, 6000).catch(() => from.push(i + 1)); }
     ok('reduced motion: every chapter shows only its own blocks', !from.length, `not chapter ${from.join(', ')}`); }, {reduced: true}),
   () => run('phone', async page => { ok('phone width: no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await page.screenshot({path: path.join(P.review, 'phone.png'), fullPage: true}); }, {at: Math.min(4, N - 1), size: [400, 850]}),

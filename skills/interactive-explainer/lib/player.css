@@ -76,3 +76,11 @@ details{margin-top:15px;font-size:12.5px;color:var(--mute)}summary{cursor:pointe
 .begin{position:absolute;inset:0;margin:auto;width:290px;height:128px;z-index:3;display:grid;justify-items:center;align-content:center;gap:3px;background:#fff;border:1.7px solid var(--ink);border-radius:16px;box-shadow:0 4px 0 var(--ink),0 14px 40px color-mix(in srgb,var(--ink) 15%,transparent)}
 .begin i{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--primary);color:#fff}.begin i .icon{width:20px;height:20px;margin-left:2px}.begin b{color:var(--ink);font-size:16px}.begin span{font-size:12px;color:var(--mute)}.begin:hover i{background:var(--ink)}
 @media(max-height:820px) and (min-width:901px){body{font-size:13.2px;line-height:1.52}.panel{padding:14px 18px 8px}.head{margin-bottom:8px}h2{font-size:18px;margin-bottom:7px}.text>p+p{margin-top:8px}.callout{margin-top:11px;padding:9px 12px}.callout p{font-size:12.8px}.text details{margin-top:9px}.nav{margin-top:8px}.nav .btn{min-height:40px}.keys{display:none}}
+/* Animated chapters */
+.board.animated{inset:62px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.screen{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}.screen canvas{display:block;border-radius:14px}
+.tools{flex:none;min-height:38px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 12px;color:var(--ink);font-size:13px}
+.tool{background:#fff;border:1.7px solid var(--ink);border-radius:99px;padding:5px 15px;color:var(--ink);font-weight:600}.tool:hover{background:var(--tint)}.tool[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:#fff}
+.choice{display:flex}.choice .tool{border-radius:0;margin-left:-1.7px}.choice .tool:first-child{border-radius:99px 0 0 99px;margin-left:0}.choice .tool:last-child{border-radius:0 99px 99px 0}
+.tools label{display:flex;align-items:center;gap:10px;font-weight:600}.tools input{width:clamp(120px,22vw,300px);height:28px;margin:0;accent-color:var(--primary);cursor:pointer}.tools output{min-width:7.5em}
+@media(max-width:900px){.board.animated{inset:auto;height:auto;min-height:0;padding:0 8px 10px}.screen{flex:none;width:100%;aspect-ratio:800/460}.tool{padding:7px 13px}.tools label{flex-wrap:wrap;justify-content:center}}

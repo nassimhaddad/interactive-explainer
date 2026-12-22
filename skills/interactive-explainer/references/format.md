@@ -143,6 +143,42 @@ A chapter can show one picture from the explained project, such as a diagram fro
 
 `theme: {primary: "#7a3b5d"}` recolours everything. Single colours can be set as well: `ink`, `border`, `tint`, `surface`, `line`, `field`, `mark`, `progress`, `heading`, `text`, `muted`, `accent`, `good`, `warn`, `bad`, and `blocks: {white: [top from, top to, left, right], ...}`. A path to a YAML file with these keys works too, to share one theme between explainers. A flow's `color` is one of these names, `light` (white) or a hex colour. `accent`, `border` and `light` are easy to tell apart; `accent` and `warn` are not.
 
+## Animations instead of the board
+
+For a subject that isn't made of parts that send each other things, such as a physical process, every chapter can have an animation of its own in place of the board. It is all or nothing: with `animations`, no chapter has `nodes`, `links`, `labels` or `metrics`. Text, callouts, pictures, sources and voice stay the same.
+
+```yaml
+animations: rain.scenes.js        # a JavaScript module next to the YAML
+steps:
+  - id: drops
+    # nav, tag, title, body, callout, picture and sources as usual
+    scene:
+      name: drops                 # one of the functions it exports
+      alt: Drops grow in a cloud until they fall.
+      still: 8                    # the second that shows it best: for screenshots, and for readers who switched motion off
+```
+
+```js
+export const scenes = {
+  drops(stage) {                  // called each time the chapter opens
+    const wind = stage.slider('Wind', {min: 0, max: 10, value: 0, format: v => `${v.toFixed(0)} km/h`});
+    let size = 0;
+    return {
+      step(dt, t) { size += dt; if (t > 5) wind.set(6); },   // seconds since the last step, and since the start
+      draw(ctx, t) { ctx.beginPath(); ctx.arc(400 + wind.value * 9, 200, size, 0, 7); ctx.fill(); stage.label('a drop', 400, 60); },
+    };
+  },
+};
+```
+
+- The canvas is always 800 x 460 units, on every screen. The chapter's clock stops with Pause and starts again with Replay.
+- `stage.label(text, x, y, {size, color, align, weight, box, alpha})` stays readable and inside on a phone. `stage.small` is true there: leave out or move what then overlaps.
+- Below the canvas: `stage.toggle(text, value, onChange)`, `stage.choice(name, [[value, text], ...], value, onChange)`, `stage.slider(text, {min, max, step, value, format}, onChange)` and `stage.button(text, onClick)`. All but the last have a `value`, and a `set(v)` with which the scene plays by itself; once the reader has used the control, `set` does nothing.
+- **It must explain without a click.** The controls are for playing.
+- Change things in `step` only, never in `draw`. Don't use `document` outside the functions, `Math.random` (a replay should look the same) or anything from the network.
+- Say in the page when something is slowed down or not to scale, and in `notes.md` what is calculated and what is only drawn. An animation is a claim, just as an arrow is: check directions, order and relative sizes.
+- `shoot.mjs --at 3,10,20` also takes screenshots at those seconds. Try `--size 400x850` for a phone.
+
 ## Voice
 
 ```yaml

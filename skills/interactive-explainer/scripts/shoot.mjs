@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Open a built explainer in headless Chrome, walk through it, save a screenshot of every chapter (and of its picture) and check the layout. Fails on a problem.
 //   node shoot.mjs explainers/<name>.explainer.yaml [--size 1520x1000] [--steps 1,4] [--out dir]
+//   an explainer with animations is shown at the `still` moment of each scene; --at 2,8,16 adds other moments, in seconds
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -37,6 +38,17 @@ async function look(page, i) {
       return bad;
     })).forEach(p => problems.add(`step ${i}: ${p}`));
     await page.click('#picture');
+  }
+  const moments = await page.evaluate(i => window.EXPLAINER.animated && window.EXPLAINER.steps[i - 1].scene.still, i);
+  if (moments !== false) for (const at of [...(opt('--at')?.split(',').map(Number) ?? []), moments]) {
+    await page.evaluate(at => document.querySelector('.board').stage.seek(at), at);
+    if (at !== moments) { const file = `step-${String(i).padStart(2, '0')}-at-${String(at).padStart(3, '0')}.png`; await page.screenshot({path: path.join(out, file)}); shots.push(file); }
+    (await page.evaluate(() => {  // labels on the canvas: all of them inside it, none over another; and the buttons below stay on the stage
+      const l = document.querySelector('.board').stage.labels(), bad = [], s = document.querySelector('.stage').getBoundingClientRect(), b = document.querySelector('.tools').getBoundingClientRect();
+      l.forEach(([t, x0, y0, x1, y1], i) => { if (x0 < 0 || y0 < 0 || x1 > 800 || y1 > 460) bad.push(`"${t}" leaves the animation`); l.slice(i + 1).forEach(([u, a0, b0, a1, b1]) => { if (x0 < a1 - 2 && a0 < x1 - 2 && y0 < b1 - 2 && b0 < y1 - 2) bad.push(`"${t}" and "${u}" overlap`); }); });
+      if (innerWidth > 900 && (b.bottom > s.bottom || b.right > s.right || b.left < s.left)) bad.push('the buttons leave the stage');
+      return bad;
+    })).forEach(p => problems.add(`step ${i} at ${at} s: ${p}`));
   }
   const shot = `step-${String(i).padStart(2, '0')}.png`; await page.screenshot({path: path.join(out, shot)}); shots.push(shot);
   // Labels must not cover each other, a control, or run off the stage; the text must fit its panel.

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import esbuild from 'esbuild';
 import ffmpeg from 'ffmpeg-static';
 import {compileScene, validateScene} from '@sebastianwessel/isostate/dsl';
@@ -21,8 +21,9 @@ const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const P = open(process.argv[2], 'build.mjs <name>.explainer.yaml [--check]'), {explainer, name, source: sourceDir} = P;
 const problems = validate(explainer);
 if (problems.length) { problems.forEach(p => console.error('ERROR:', p)); process.exit(1); }
-explainer.metrics ??= []; explainer.flows ??= {};
-for (const s of explainer.steps) { s.metrics ??= {}; s.labels ??= []; s.links ??= {}; }
+const animated = !!explainer.animations;
+explainer.metrics ??= []; explainer.flows ??= {}; explainer.nodes ??= {};
+for (const s of explainer.steps) { if (animated) { s.nodes = {}; s.scene.still ??= 8; } s.metrics ??= {}; s.labels ??= []; s.links ??= {}; }
 const errors = [], fail = m => { errors.push(m); };
 let T; try { T = theme(explainer.theme, P.dir); } catch (e) { stop(e.message); }
 
@@ -87,7 +88,7 @@ function chapterPicture(where, {file, crop, caption, alt, background, after = 5}
   const key = createHash('sha256').update(fs.readFileSync(f)).update(`chapter|${crop}`).digest('hex').slice(0, 12), out = path.join(cache, `picture-${key}.webp`);
   const filter = [crop && `crop=${crop[2]}:${crop[3]}:${crop[0]}:${crop[1]}:exact=1`, 'scale=min(iw\\,1800):min(ih\\,1400):force_original_aspect_ratio=decrease'].filter(Boolean).join(',');
   if (!fs.existsSync(out)) try { execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', f, '-vf', filter, '-c:v', 'libwebp', '-quality', '88', '-frames:v', '1', out], {stdio: ['ignore', 'ignore', 'pipe']}); }
-    catch (e) { fail(`${where}: can't use picture ${file}${crop ? ` with crop [${crop.join(', ')}]` : ''}: ${String(e.stderr).trim().split('\n')[0]}`); return; }
+    catch (e) { fs.rmSync(out, {force: true}); fail(`${where}: can't use picture ${file}${crop ? ` with crop [${crop.join(', ')}]` : ''}: ${String(e.stderr).trim().split('\n')[0]}`); return; }
   return {src: `data:image/webp;base64,${fs.readFileSync(out).toString('base64')}`, caption, alt, background, after};
 }
 for (const s of explainer.steps) if (s.picture) s.picture = chapterPicture(s.id, s.picture);
@@ -102,6 +103,15 @@ for (const [id, n] of Object.entries(explainer.nodes)) {
 const advice = [], rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 for (const [id, n] of Object.entries(explainer.nodes)) if (n.label && n.shape !== 'tile') { const [a, b = ''] = n.label.split('\n'); if (a.length > 13 || b.length > 11) advice.push(`block ${id}: "${a.length > 13 ? a : b}" is long for a block, so it is drawn smaller (13 characters fit on the first line, 11 on the second)`); }
 Object.entries(explainer.flows).forEach(([a, f], i, all) => all.slice(i + 1).forEach(([b, g]) => { if (Math.hypot(...rgb(f.color).map((v, k) => v - rgb(g.color)[k])) < 70) advice.push(`flows ${a} and ${b}: their dots look almost the same`); }));
+
+// ---- animations: the project's own module, one function per scene ----
+const scenesFile = animated && path.resolve(P.dir, explainer.animations);
+if (animated) {
+  if (!fs.existsSync(scenesFile)) stop(`no animations file ${explainer.animations}`);
+  let known; try { known = (await import(pathToFileURL(scenesFile).href)).scenes; } catch (e) { stop(`${explainer.animations}: ${e.message}`); }
+  if (!known) stop(`${explainer.animations} must export \`scenes\``);
+  for (const s of explainer.steps) if (typeof known[s.scene.name] !== 'function') fail(`${s.id}: no scene "${s.scene.name}" in ${explainer.animations}`);
+}
 
 // ---- board: each step lists all it shows; isostate wants the differences ----
 const LINK = {hidden: {stroke: 'transparent', strokeWidth: 3}, live: {stroke: T.ink, strokeWidth: 3.5}, done: {stroke: T.border, strokeWidth: 3, pattern: 'dashed', dash: [9, 9]}, bad: {stroke: T.bad, strokeWidth: 3.5, pattern: 'dashed', dash: [9, 9]}};
@@ -160,12 +170,11 @@ function camera(step) {
 }
 const empty = {elements: new Map(), connections: new Map()};
 let prev = empty;
-const scenes = [{id: 'empty-board', elements: [], connections: [], camera: camera(explainer.steps[0])}];
-for (const s of explainer.steps) { const next = board(s); scenes.push({id: s.id, ...delta(prev, next), camera: camera(s)}); prev = next; }
+const scenes = animated ? [] : [{id: 'empty-board', elements: [], connections: [], camera: camera(explainer.steps[0])}];
+if (!animated) for (const s of explainer.steps) { const next = board(s); scenes.push({id: s.id, ...delta(prev, next), camera: camera(s)}); prev = next; }
 const doc = {header: {version: '1', name, assetBaseUrl: 'x', grid: {cellSize: 64}, floor: {visible: true, layer: 'ground', origin: [0, 0], size: [64, 64]},
   layers: [{name: 'ground'}, {name: 'main'}], assets: Object.keys(assets).map(id => ({id, path: id}))}, scenes};
-const report = validateScene(doc);
-for (const e of report.errors) fail(`isostate ${e.code}: ${e.message} ${JSON.stringify(e.details ?? '')}`);
+if (!animated) for (const e of validateScene(doc).errors) fail(`isostate ${e.code}: ${e.message} ${JSON.stringify(e.details ?? '')}`);
 
 // ---- rules for the text ----
 const words = explainer.steps.map(s => [s.title, ...s.body, s.callout?.text ?? ''].join(' ').split(/\s+/).length);
@@ -196,14 +205,22 @@ for (const s of explainer.steps) {
   seconds += (s.clip?.seconds ?? guess) + 4;
 }
 explainer.minutes ??= Math.max(1, Math.round(seconds / 60));
-const {voice: _v, source: _s, theme: _t, status: _u, ...shown} = explainer;  // stay out of the page
+const {voice: _v, source: _s, theme: _t, status: _u, animations: _a, ...shown} = explainer;  // stay out of the page
 
 // ---- one HTML file; the blocks are inlined, so the bundle's digest is taken again ----
-const {_digest, ...bundle} = compileScene(doc);
-for (const [id, a] of Object.entries(bundle.assets)) a.url = assets[id];
-const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, sorted(v[k])])) : v;
-const scene = {...bundle, _digest: createHash('sha256').update(JSON.stringify(sorted(bundle))).digest('hex')};
-const js = (await esbuild.build({entryPoints: [path.join(here, 'lib/player.js')], bundle: true, minify: true, write: false, format: 'iife', logLevel: 'error'})).outputFiles[0].text;
+function compiled() {
+  const {_digest, ...bundle} = compileScene(doc);
+  for (const [id, a] of Object.entries(bundle.assets)) a.url = assets[id];
+  const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, sorted(v[k])])) : v;
+  return {...bundle, _digest: createHash('sha256').update(JSON.stringify(sorted(bundle))).digest('hex')};
+}
+// An animated explainer has no board; its chapters are numbered the way the player expects: 0 is empty, 1 is the first.
+const scene = animated ? {scenes: [{progress: 0, connectors: []}, ...explainer.steps.map((_, i) => ({progress: i + 1, connectors: []}))]} : compiled();
+const ownScenes = {name: 'scenes', setup(b) {
+  b.onResolve({filter: /^explainer:scenes$/}, () => (animated ? {path: scenesFile} : {path: 'none', namespace: 'none'}));
+  b.onLoad({filter: /.*/, namespace: 'none'}, () => ({contents: 'export const scenes = {};'}));
+}};
+const js = (await esbuild.build({entryPoints: [path.join(here, 'lib/player.js')], bundle: true, minify: true, write: false, format: 'iife', plugins: [ownScenes], logLevel: 'error'})).outputFiles[0].text;
 const font = s => fs.readFileSync(path.join(here, `node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-${s}.woff2`)).toString('base64');
 const css = fs.readFileSync(path.join(here, 'lib/player.css'), 'utf8').replace('/* THEME', () => `${cssVariables(T)}\n/* THEME`).replace('NORMAL_FONT', () => font('normal')).replace('ITALIC_FONT', () => font('italic'));
 const licence = f => fs.readFileSync(path.join(here, 'node_modules', f), 'utf8').trim().replace(/--+/g, '- -');
@@ -216,7 +233,7 @@ const html = `<!DOCTYPE html>
 <title>${text(explainer.title)}</title>
 <!-- Made with interactive-explainer: https://github.com/nassimhaddad/interactive-explainer (MIT) -->
 <style>${css}</style></head><body><div id="app"></div>
-<script>window.EXPLAINER=${json({...shown, icons, scene})};</script><script>${js.replace(/<\/script/g, '<\\/script')}</script>
+<script>window.EXPLAINER=${json({...shown, animated, icons, scene})};</script><script>${js.replace(/<\/script/g, '<\\/script')}</script>
 <!-- Third-party parts of this file
 
 ${notices}

@@ -12,9 +12,9 @@ import {open, show, stop} from '../lib/project.mjs';
 
 const args = process.argv.slice(2), P = open(args[0], 'storyline.mjs <name>.explainer.yaml [--apply | --force]');
 process.on('uncaughtException', e => stop(e.message));
-const yamlFile = P.file, mdFile = P.storyline, source = P.text, doc = YAML.parseDocument(source), L = doc.toJS();
+const yamlFile = P.file, mdFile = P.storyline, source = P.text, doc = YAML.parseDocument(source), L = doc.toJS(); L.nodes ??= {};
 const CALLOUT = {key: 'Why it matters', good: 'Good to know', watch: 'Keep in mind'};  // same words as in player.js
-const LABELS = '**Labels on the board**', FIGURES = '**Figures, top left**', BLOCK = 'On the block: ', END = '# Sources', PICTURE = '**Picture**';
+const LABELS = '**Labels on the board**', FIGURES = '**Figures, top left**', BLOCK = 'On the block: ', END = '# Sources', PICTURE = '**Picture**', SCENE = '**Animation**';
 const metricText = v => String(v?.value ?? v);
 
 function write(x) {
@@ -23,11 +23,12 @@ function write(x) {
     out.push('---', `## ${i + 1}. ${s.title}`, `*${s.tag} · ${s.nav}*`, ...s.body);
     if (s.callout) out.push(`> **${CALLOUT[s.callout.kind]}:** ${s.callout.text}`);
     if (s.picture) out.push(PICTURE, `- Caption: ${s.picture.caption}\n- For people who can't see it: ${s.picture.alt}`);
+    if (s.scene) out.push(SCENE, `- For people who can't see it: ${s.scene.alt}`);
     if (s.labels?.length) out.push(LABELS, s.labels.map(l => `- ${l.on ? x.nodes[l.on].name : 'On the arrow'}: ${l.text}`).join('\n'));
     if (Object.keys(s.metrics ?? {}).length) out.push(FIGURES, Object.entries(s.metrics).map(([k, v]) => `- ${x.metrics.find(m => m.id === k).label}: ${metricText(v)}`).join('\n'));
   });
   out.push('---', '# Blocks', 'What appears when someone clicks a block.');
-  for (const n of Object.values(x.nodes)) { out.push(`### ${n.name}`); if (n.label) out.push(BLOCK + n.label.replaceAll('\n', ' / ')); out.push(n.about); }
+  for (const n of Object.values(x.nodes ?? {})) { out.push(`### ${n.name}`); if (n.label) out.push(BLOCK + n.label.replaceAll('\n', ' / ')); out.push(n.about); }
   out.push('---', '# Legend', 'The coloured dots, bottom left.', Object.keys((x.flows ?? {})).map((k, i) => `- Dot ${i + 1}: ${(x.flows ?? {})[k].label}`).join('\n'));
   out.push('---', END, 'For checking only: edits here are ignored.');
   x.steps.forEach((s, i) => out.push(`**${i + 1}. ${s.title}**`, (s.sources ?? []).map(q => `- \`${q.file}\`: “${q.quote}”`).join('\n')));
@@ -54,7 +55,8 @@ function edits(md) {
     if (!meta) bad(`${where}: the line "*${s.tag} · ${s.nav}*" is missing`);
     put([...at, 'title'], title[2].trim(), s.title); put([...at, 'tag'], meta[1], s.tag); put([...at, 'nav'], meta[2], s.nav);
     const rest = c.slice(2), list = m => { const k = rest.indexOf(m); return k < 0 ? undefined : rest.splice(k, 2)[1]; };
-    const labels = list(LABELS), figures = list(FIGURES), picture = list(PICTURE);
+    const labels = list(LABELS), figures = list(FIGURES), picture = list(PICTURE), scene = list(SCENE);
+    items(scene, s.scene ? 1 : 0, `${where}, animation`).forEach(t => put([...at, 'scene', 'alt'], t, s.scene.alt));
     items(picture, s.picture ? 2 : 0, `${where}, picture`).forEach((t, k) => put([...at, 'picture', ['caption', 'alt'][k]], t, s.picture[['caption', 'alt'][k]]));
     items(labels, s.labels?.length ?? 0, `${where}, labels`).forEach((t, k) => put([...at, 'labels', k, 'text'], t, s.labels[k].text));
     const keys = Object.keys(s.metrics ?? {});
@@ -79,7 +81,7 @@ function edits(md) {
     put([...at, 'about'], b.slice(1).map(flat).join(' '), n.about);
   });
   const flows = Object.keys((L.flows ?? {}));
-  items(blocks[legendAt + 2], flows.length, 'legend').forEach((t, i) => put(['flows', flows[i], 'label'], t, (L.flows ?? {})[flows[i]].label));
+  if (flows.length) items(blocks[legendAt + 2], flows.length, 'legend').forEach((t, i) => put(['flows', flows[i], 'label'], t, (L.flows ?? {})[flows[i]].label));
   return found;
 }
 
