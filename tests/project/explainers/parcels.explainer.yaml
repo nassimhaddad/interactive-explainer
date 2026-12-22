@@ -1,0 +1,109 @@
+# A small explainer that uses most of the format. The comment must survive storyline.mjs --apply.
+title: From Order to Doorstep
+crumbs: [parcel-post, Test]
+subtitle: What happens between an order and its pickup.
+version: test
+
+metrics:
+  - {id: when, label: When, icon: clock}
+  - {id: state, label: Courier, icon: truck}
+
+flows:
+  order: {color: accent, label: orders}
+  answer: {color: border, label: answers}
+
+nodes:
+  shop:
+    shape: tile
+    color: white
+    sprite: architecture-browser
+    name: Shop
+    about: The page where customers order.
+    sources: [{file: web/shop.js, quote: "The page where customers order."}]
+  server:
+    color: deep
+    sprite: architecture-service
+    label: "Server\nPython"
+    name: Server
+    about: It receives orders and talks to the courier.
+    sources: [{file: README.md, quote: "The server saves the order and asks a courier to pick it up."}]
+  db:
+    shape: cylinder
+    color: soft
+    sprite: architecture-storage
+    name: Database
+    about: Where orders are saved.
+    sources: [{file: server/orders.py, quote: "db.save(cart)"}]
+  courier:
+    color: tint
+    sprite: channel-phone
+    label: "Courier\noutside"
+    name: Courier
+    about: The company that collects parcels.
+    sources: [{file: server/orders.py, quote: "courier.request_pickup(order)"}]
+
+steps:
+  - id: product
+    nav: The product
+    tag: Overview
+    title: A shop that ships
+    body:
+      - Customers order in a **web shop**. The server asks a courier to collect the parcel.
+    callout: {kind: good, text: "Prices are always in euros."}
+    nodes: {shop: [20, 32], server: [32, 32]}
+    links:
+      send: {route: [[23, 32], [28, 32]], arrows: end, out: {kind: order}}
+    labels:
+      - {on: shop, side: bottom, text: the customer, icon: user}
+    sources:
+      - {file: README.md, quote: "Customers order in a web shop."}
+      - {file: README.md, quote: "Prices are always in euros."}
+
+  - id: save
+    nav: Saving
+    tag: During
+    title: Orders are saved first
+    body:
+      - "One rule comes first: the server **saves the order** before it does anything else."
+      - Then it asks the courier for a pickup.
+    callout: {kind: key, text: "A courier that is down doesn't lose an order."}
+    metrics: {when: On every order, state: {value: reachable, tone: good}}
+    nodes: {shop: {at: [20, 32], dim: true}, server: [32, 32], db: [32, 20], courier: [44, 32]}
+    links:
+      save: {route: [[32, 28], [32, 22]], arrows: end, out: {kind: order}}
+      ask: {route: [[34, 32], [40, 32]], out: {kind: order}, back: {kind: answer}}
+    labels:
+      - {on: db, side: bottom, text: 1. save, icon: database}
+      - {on: courier, side: bottom, text: 2. ask, icon: truck}
+    sources:
+      - {file: server/orders.py, quote: "order = db.save(cart)  # save first"}
+
+  - id: retry
+    nav: Retrying
+    tag: During
+    title: A failed request is tried again
+    body:
+      - If the courier can't take the order, the server plans a new request 10 minutes later.
+    callout: {kind: watch, text: "The code doesn't say how often it keeps trying."}
+    metrics: {when: Courier is down, state: {value: down, tone: bad}}
+    nodes: {server: [32, 32], db: [32, 20], courier: [44, 32]}
+    links:
+      save: {route: [[32, 28], [32, 22]], arrows: end, look: done}
+      ask: {route: [[34, 32], [40, 32]], look: bad}
+    labels:
+      - {on: db, side: bottom, text: still saved, tone: good}
+      - {on: courier, side: bottom, text: no answer, tone: bad}
+    sources:
+      - {file: server/orders.py, quote: "RETRY_MINUTES = 10"}
+
+  - id: change
+    nav: Changing it
+    tag: Outlook
+    title: The waiting time is easy to change
+    body:
+      - The waiting time is one number at the top of a file.
+    nodes: {server: [32, 32]}
+    labels:
+      - {on: server, side: bottom, text: 10 minutes, tone: good}
+    sources:
+      - {file: server/orders.py, quote: "RETRY_MINUTES = 10  # how long to wait before asking the courier again"}

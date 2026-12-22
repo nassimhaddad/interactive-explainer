@@ -1,0 +1,8 @@
+{
+  "name": "interactive-explainer",
+  "description": "The interactive-explainer skill for Claude Code",
+  "owner": {"name": "Nassim Haddad"},
+  "plugins": [
+    {"name": "interactive-explainer", "source": "./", "description": "Turn a code repository into an interactive, optionally narrated HTML explainer, checked against its source."}
+  ]
+}

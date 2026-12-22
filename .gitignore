@@ -1,0 +1,9 @@
+node_modules/
+.review/
+*.wav
+.env
+.env.*
+.DS_Store
+examples/*/source
+examples/*/narration/
+examples/*/.gitignore
